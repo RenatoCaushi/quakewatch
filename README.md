@@ -30,5 +30,17 @@ Hape http://127.0.0.1:8000/
 ## Përditësimi i të dhënave
 `python manage.py fetch_earthquakes --feed 2.5_week`
 
+## Testet
+```bash
+python manage.py test
+```
+Testet mbulojnë filtrat, parametrat e gabuar, grafikun ditor dhe komandën `fetch_earthquakes` (me USGS të simuluar, pa internet).
+
+## Deploy në Render
+- **Build Command:** `bash build.sh` (instalon paketat, `collectstatic`, `migrate`, merr të dhënat)
+- **Start Command:** `gunicorn config.wsgi`
+- **Environment:** `SECRET_KEY` (i detyrueshëm), `DATABASE_URL` (PostgreSQL). `DEBUG` është i fikur automatikisht në Render.
+- **Përditësim automatik:** një Render Cron Job që ekzekuton `python manage.py fetch_earthquakes --feed 2.5_day` çdo 15 minuta.
+
 ## Burimi i të dhënave
 USGS Earthquake Hazards Program
