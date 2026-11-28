@@ -15,13 +15,21 @@
     input, select, button { padding: 8px 10px; border: 1px solid #ccd0d5; border-radius: 6px; font-size: 14px; }
     button { background: #1b2a41; color: #fff; border: 0; cursor: pointer; }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .card { background: #fff; border-radius: 8px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .card { background: #fff; border-radius: 8px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); min-width: 0; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .chart-box { position: relative; height: 280px; }
+    .notice { font-size: 13px; color: #555; margin: -8px 0 16px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; margin: -8px 0 16px; }
+    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
     .card b { display: block; font-size: 24px; }
     #map { height: 420px; border-radius: 8px; margin-bottom: 16px; }
+    @media (max-width: 600px) { #map { height: 320px; } }
     .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
     @media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eceef0; }
+    td { overflow-wrap: anywhere; }
+    td:last-child { white-space: nowrap; }
     .mag { font-weight: 700; }
     .mag.high { color: #c0392b; }
     footer { text-align: center; font-size: 12px; color: #666; padding: 20px; }
@@ -34,15 +42,18 @@
   </header>
   <main>
     <form method="get">
-      <input type="text" name="q" value="{{ q }}" placeholder="Kërko vendin (p.sh. Albania)">
-      <select name="min_mag">
+      <label for="q" class="sr-only">Kërko vendin</label>
+      <input type="search" id="q" name="q" value="{{ q }}" maxlength="100" placeholder="Kërko vendin (p.sh. Albania)">
+      <label for="min_mag" class="sr-only">Magnituda minimale</label>
+      <select id="min_mag" name="min_mag">
         <option value="2.5" {% if min_mag == 2.5 %}selected{% endif %}>M 2.5+</option>
         <option value="3.0" {% if min_mag == 3.0 %}selected{% endif %}>M 3+</option>
         <option value="4.0" {% if min_mag == 4.0 %}selected{% endif %}>M 4+</option>
         <option value="5.0" {% if min_mag == 5.0 %}selected{% endif %}>M 5+</option>
         <option value="6.0" {% if min_mag == 6.0 %}selected{% endif %}>M 6+</option>
       </select>
-      <select name="days">
+      <label for="days" class="sr-only">Periudha</label>
+      <select id="days" name="days">
         <option value="1" {% if days == 1 %}selected{% endif %}>1 ditë</option>
         <option value="7" {% if days == 7 %}selected{% endif %}>7 ditë</option>
         <option value="30" {% if days == 30 %}selected{% endif %}>30 ditë</option>
@@ -56,12 +67,21 @@
       <div class="card">Magnituda mesatare<b>{{ stats.average|floatformat:2|default:"-" }}</b></div>
     </div>
 
-    <div id="map"></div>
+    <div id="map" aria-label="Harta e tërmeteve"></div>
+    <div class="legend">
+      <span><i style="background:#f1c40f"></i>M &lt; 4</span>
+      <span><i style="background:#e67e22"></i>M 4–5</span>
+      <span><i style="background:#c0392b"></i>M 5–6</span>
+      <span><i style="background:#7b0000"></i>M 6+</span>
+    </div>
+    {% if points_shown < stats.total %}
+    <p class="notice">Harta tregon {{ points_shown }} tërmetet më të fundit nga {{ stats.total }} gjithsej.</p>
+    {% endif %}
 
     <div class="grid">
       <div class="card">
         <h3>Tërmete për ditë</h3>
-        <canvas id="chart"></canvas>
+        <div class="chart-box"><canvas id="chart"></canvas></div>
       </div>
       <div class="card">
         <h3>Të fundit</h3>
@@ -85,32 +105,60 @@
   {{ points|json_script:"points-data" }}
   {{ chart|json_script:"chart-data" }}
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
+  // Deferred scripts finish loading before DOMContentLoaded fires.
+  document.addEventListener("DOMContentLoaded", () => {
     const points = JSON.parse(document.getElementById("points-data").textContent);
     const chartData = JSON.parse(document.getElementById("chart-data").textContent);
 
-    const map = L.map("map").setView([30, 10], 2);
+    const map = L.map("map", {
+      preferCanvas: true,      // fast with thousands of markers
+      worldCopyJump: true,     // Pacific quakes don't get lost at the edges
+      scrollWheelZoom: false   // page scroll doesn't get trapped by the map
+    }).setView([30, 10], 2);
+    map.on("click", () => map.scrollWheelZoom.enable());
+    map.on("mouseout", () => map.scrollWheelZoom.disable());
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap"
     }).addTo(map);
+
+    // Build the popup with DOM text nodes so the place name can never inject HTML.
+    function popupFor(p) {
+      const box = document.createElement("div");
+      const title = document.createElement("b");
+      title.textContent = `M ${p.magnitude}`;
+      const depth = p.depth_km != null ? p.depth_km.toFixed(1) : "-";  // 0 km is a real depth
+      box.append(title, document.createElement("br"), p.place,
+                 document.createElement("br"), `Thellësia: ${depth} km`);
+      if (p.url) {
+        const a = document.createElement("a");
+        a.href = p.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Detaje në USGS";
+        box.append(document.createElement("br"), a);
+      }
+      return box;
+    }
 
     points.forEach(p => {
       const color = p.magnitude >= 6 ? "#7b0000" : p.magnitude >= 5 ? "#c0392b" : p.magnitude >= 4 ? "#e67e22" : "#f1c40f";
       L.circleMarker([p.latitude, p.longitude], {
         radius: Math.max(3, p.magnitude * 2),
         color: color, fillColor: color, fillOpacity: 0.6, weight: 1
-      }).addTo(map).bindPopup(
-        `<b>M ${p.magnitude}</b><br>${p.place}<br>Thellësia: ${p.depth_km ? p.depth_km.toFixed(1) : "-"} km`
-      );
+      }).addTo(map).bindPopup(popupFor(p));
     });
 
     new Chart(document.getElementById("chart"), {
       type: "bar",
       data: { labels: chartData.labels, datasets: [{ label: "Tërmete", data: chartData.values, backgroundColor: "#1b2a41" }] },
-      options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,   // fill .chart-box instead of overflowing on phones
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
     });
+  });
   </script>
 </body>
 </html>
