@@ -30,6 +30,8 @@ Hape http://127.0.0.1:8000/
 ## Përditësimi i të dhënave
 `python manage.py fetch_earthquakes --feed 2.5_week`
 
+Komanda fshin gjithashtu tërmetet më të vjetra se 35 ditë (faqja tregon maksimumi 30). Për t'i mbajtur të gjitha: `--keep-days 0`.
+
 ## Testet
 ```bash
 python manage.py test
@@ -39,6 +41,7 @@ Testet mbulojnë filtrat, parametrat e gabuar, grafikun ditor dhe komandën `fet
 ## Deploy në Render
 - **Build Command:** `bash build.sh` (instalon paketat, `collectstatic`, `migrate`, merr të dhënat)
 - **Start Command:** `gunicorn config.wsgi`
+- **Python:** versioni merret nga `.python-version` (3.13).
 - **Environment:** `SECRET_KEY` (i detyrueshëm), `DATABASE_URL` (PostgreSQL). `DEBUG` është i fikur automatikisht në Render.
 - **Përditësim automatik:** një Render Cron Job që ekzekuton `python manage.py fetch_earthquakes --feed 2.5_day` çdo 15 minuta.
 
