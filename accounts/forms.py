@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 
 class SignupForm(UserCreationForm):
     # Required because alerts are delivered by email.
-    email = forms.EmailField(label="Email", help_text="Njoftimet për tërmetet dërgohen këtu.")
+    email = forms.EmailField(label="Email", help_text="Earthquake alerts are sent to this address.")
 
     class Meta(UserCreationForm.Meta):
         model = User
@@ -14,5 +14,5 @@ class SignupForm(UserCreationForm):
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
         if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("Ky email është i regjistruar tashmë.")
+            raise forms.ValidationError("An account with this email already exists.")
         return email

@@ -51,4 +51,4 @@ class LoginLogoutTests(TestCase):
 
     def test_nav_shows_user_when_logged_in(self):
         self.client.login(username="ana", password=PASSWORD)
-        self.assertContains(self.client.get(reverse("index")), "Dil (ana)")
+        self.assertContains(self.client.get(reverse("index")), "Log out (ana)")
