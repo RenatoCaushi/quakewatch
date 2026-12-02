@@ -7,7 +7,7 @@
 A real-time earthquake dashboard built with Django. It imports the public USGS earthquake feed, shows it on a map and a chart, offers a JSON API, and emails registered users when a quake hits near a place they care about.
 
 ## Features
-- **Live data:** a management command imports the USGS GeoJSON feed; a scheduled job keeps it current.
+- **Live data:** a management command imports the USGS GeoJSON feed; a GitHub Actions schedule runs it every 15 minutes.
 - **Dashboard:** filter by magnitude, period and place; interactive Leaflet map, quakes-per-day chart (Chart.js), latest quakes and summary stats.
 - **Email alerts:** users sign up, draw a zone on a map (center + radius + minimum magnitude) and get an email for every new quake inside it. Each quake is emailed only once per zone, and failed emails are retried on the next run.
 - **JSON API:** read-only, paginated, with the same filters as the website.
@@ -77,7 +77,7 @@ python manage.py test
 - **Build command:** `bash build.sh` (installs packages, `collectstatic`, `migrate`, loads data)
 - **Start command:** `gunicorn config.wsgi`
 - **Python:** taken from `.python-version`
-- **Scheduled import:** a job that runs `python manage.py fetch_earthquakes --feed 2.5_day` every 15 minutes. This also sends the alert emails.
+- **Scheduled import:** `.github/workflows/import.yml` runs `fetch_earthquakes --feed 2.5_day` every 15 minutes on GitHub Actions (free for public repos), which also sends the alert emails. It can be started by hand from the Actions tab.
 
 Environment variables:
 
@@ -87,10 +87,9 @@ Environment variables:
 | `DATABASE_URL` | yes | PostgreSQL connection string |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | for alerts | SMTP server (e.g. Gmail with an app password, Brevo, Mailgun). Without `EMAIL_HOST`, emails go to the log. |
 | `DEFAULT_FROM_EMAIL` | for alerts | Sender, e.g. `QuakeWatch <you@example.com>` |
-| `SITE_URL` | on the scheduled job | Base URL for links in emails, e.g. `https://earthquakewatch.onrender.com` |
 | `DEBUG` | no | Off automatically on Render |
 
-The email and `SITE_URL` variables must be set wherever the scheduled import runs, since that is what sends the emails.
+The scheduled import on GitHub Actions needs `DATABASE_URL` and the `EMAIL_*` / `DEFAULT_FROM_EMAIL` values as repository secrets (Settings → Secrets and variables → Actions). The web service on Render only needs `SECRET_KEY` and `DATABASE_URL`.
 
 ## Project structure
 ```
