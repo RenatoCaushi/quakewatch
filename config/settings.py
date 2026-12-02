@@ -18,7 +18,7 @@ if not SECRET_KEY:
     if DEBUG:
         SECRET_KEY = "dev-only-key-not-for-production"
     else:
-        raise ImproperlyConfigured("SECRET_KEY duhet vendosur kur DEBUG është i fikur.")
+        raise ImproperlyConfigured("SECRET_KEY must be set when DEBUG is off.")
 
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", ".onrender.com"]
 CSRF_TRUSTED_ORIGINS = ["https://*.onrender.com"]
@@ -88,7 +88,7 @@ if "test" in sys.argv:
     # Real hashers are slow on purpose; tests create many users and don't need that.
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
-LANGUAGE_CODE = 'sq'
+LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True

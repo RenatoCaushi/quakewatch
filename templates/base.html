@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sq">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -41,17 +41,17 @@
   <header>
     <a class="brand" href="{% url 'index' %}">
       <h1>QuakeWatch</h1>
-      <p>Tërmetet e fundit në botë · të dhëna nga USGS</p>
+      <p>Real-time earthquakes worldwide · data from USGS</p>
     </a>
-    <nav aria-label="Navigimi kryesor">
-      <a href="{% url 'index' %}">Harta</a>
+    <nav aria-label="Main navigation">
+      <a href="{% url 'index' %}">Map</a>
       <a href="{% url 'api-root' %}">API</a>
       {% if user.is_authenticated %}
-        <a href="{% url 'alerts:list' %}">Njoftimet e mia</a>
-        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Dil ({{ user.username }})</button></form>
+        <a href="{% url 'alerts:list' %}">My alerts</a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Log out ({{ user.username }})</button></form>
       {% else %}
-        <a href="{% url 'login' %}">Hyr</a>
-        <a href="{% url 'signup' %}">Regjistrohu</a>
+        <a href="{% url 'login' %}">Log in</a>
+        <a href="{% url 'signup' %}">Sign up</a>
       {% endif %}
     </nav>
   </header>
@@ -61,7 +61,7 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
-  <footer>Burimi i të dhënave: USGS Earthquake Hazards Program</footer>
+  <footer>Data source: USGS Earthquake Hazards Program</footer>
   {% block scripts %}{% endblock %}
 </body>
 </html>
