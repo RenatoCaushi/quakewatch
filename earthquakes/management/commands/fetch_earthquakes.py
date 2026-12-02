@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone as dj_timezone
 
+from alerts.services import send_alerts
 from earthquakes.models import Earthquake
 
 BASE = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/{}.geojson"
@@ -48,6 +49,12 @@ class Command(BaseCommand):
             default=DEFAULT_KEEP_DAYS,
             help=f"Fshi tërmetet më të vjetra se kaq ditë (parazgjedhje {DEFAULT_KEEP_DAYS}; 0 = mos fshi).",
         )
+        parser.add_argument(
+            "--no-alerts",
+            dest="alerts",
+            action="store_false",
+            help="Mos dërgo njoftime me email pas importit.",
+        )
 
     def handle(self, *args, **options):
         url = BASE.format(options["feed"])
@@ -90,10 +97,16 @@ class Command(BaseCommand):
             )
             if options["keep_days"] > 0:
                 cutoff = dj_timezone.now() - timedelta(days=options["keep_days"])
-                deleted, _ = Earthquake.objects.filter(time__lt=cutoff).delete()
+                # The total from delete() also counts cascaded rows (alert notifications).
+                _, per_model = Earthquake.objects.filter(time__lt=cutoff).delete()
+                deleted = per_model.get(Earthquake._meta.label, 0)
 
         created = len(rows) - len(existing)
         self.stdout.write(self.style.SUCCESS(
             f"U procesuan {len(features)} tërmete: {created} të reja, "
             f"{skipped} pa magnitudë, {errors} me gabime, {deleted} të vjetra u fshinë."
         ))
+
+        if options["alerts"]:
+            sent, failed = send_alerts()
+            self.stdout.write(f"Njoftime me email: {sent} të dërguara, {failed} të dështuara.")

@@ -1,0 +1,12 @@
+{% load l10n %}{% autoescape off %}{% localize off %}Përshëndetje {{ alert.user.username }},
+
+{% if hits|length == 1 %}1 tërmet i ri u regjistrua{% else %}{{ hits|length }} tërmete të reja u regjistruan{% endif %} brenda {{ alert.radius_km }} km nga "{{ alert.name }}" (M{{ alert.min_magnitude }}+):
+{% for quake, km in hits %}
+- M{{ quake.magnitude }} · {{ quake.place }}
+  {{ quake.time|date:"d/m/Y H:i" }} UTC · {{ km|floatformat:"0u" }} km larg{% if quake.url %}
+  {{ quake.url }}{% endif %}
+{% endfor %}
+Menaxho ose çaktivizo njoftimet: {{ manage_url }}
+
+QuakeWatch · të dhëna nga USGS
+{% endlocalize %}{% endautoescape %}
