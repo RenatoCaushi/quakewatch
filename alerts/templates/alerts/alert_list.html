@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load l10n %}
 
-{% block title %}Njoftimet e mia · QuakeWatch{% endblock %}
+{% block title %}My alerts · QuakeWatch{% endblock %}
 
 {% block extra_head %}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -23,39 +23,39 @@
 {% endblock %}
 
 {% block content %}
-<h2>Njoftimet e mia</h2>
-<p class="hint">Do të marrësh një email në <b>{{ user.email }}</b> sa herë që ndodh një tërmet i ri brenda zonës që zgjedh. Kontrolli bëhet automatikisht me çdo përditësim të të dhënave.</p>
+<h2>My alerts</h2>
+<p class="hint">You'll get an email at <b>{{ user.email }}</b> whenever a new earthquake strikes inside one of your zones. Zones are checked automatically every time the data is updated.</p>
 
 <div class="layout">
   <div class="card">
-    <h3>Zonat ({{ alerts|length }}/{{ max_alerts }})</h3>
+    <h3>Your zones ({{ alerts|length }}/{{ max_alerts }})</h3>
     {% for alert in alerts %}
     <div class="alert-item {% if not alert.active %}off{% endif %}">
       <div>
-        <b>{{ alert.name }}</b>{% if not alert.active %} · <i>pauzuar</i>{% endif %}
-        <div class="meta">M{{ alert.min_magnitude }}+ · brenda {{ alert.radius_km }} km</div>
+        <b>{{ alert.name }}</b>{% if not alert.active %} · <i>paused</i>{% endif %}
+        <div class="meta">M{{ alert.min_magnitude }}+ · within {{ alert.radius_km }} km</div>
       </div>
       <div class="actions">
         <form method="post" action="{% url 'alerts:toggle' alert.pk %}">{% csrf_token %}
-          <button type="submit" class="secondary">{% if alert.active %}Pauzo{% else %}Aktivizo{% endif %}</button>
+          <button type="submit" class="secondary">{% if alert.active %}Pause{% else %}Resume{% endif %}</button>
         </form>
         <form method="post" action="{% url 'alerts:delete' alert.pk %}">{% csrf_token %}
-          <button type="submit" class="danger">Fshi</button>
+          <button type="submit" class="danger">Delete</button>
         </form>
       </div>
     </div>
     {% empty %}
-    <p class="meta">Ende nuk ke asnjë zonë. Shto të parën →</p>
+    <p class="meta">You don't have any zones yet. Add your first one →</p>
     {% endfor %}
   </div>
 
   <div class="card">
-    <h3>Shto një zonë</h3>
+    <h3>Add a zone</h3>
     {% if alerts|length >= max_alerts %}
-      <p class="meta">Ke arritur maksimumin prej {{ max_alerts }} zonash. Fshi një për të shtuar tjetër.</p>
+      <p class="meta">You've reached the limit of {{ max_alerts }} zones. Delete one to add another.</p>
     {% else %}
-    <p class="hint">Kliko në hartë për të zgjedhur qendrën, ose <button type="button" class="secondary" id="locate">përdor vendndodhjen time</button></p>
-    <div id="picker" aria-label="Harta për zgjedhjen e zonës"></div>
+    <p class="hint">Click the map to choose the center, or <button type="button" class="secondary" id="locate">use my location</button></p>
+    <div id="picker" aria-label="Map for choosing the zone"></div>
     {% localize off %}
     <form method="post" class="form-stack">
       {% csrf_token %}
@@ -69,7 +69,7 @@
         <div>{{ form.radius_km.label_tag }}{{ form.radius_km }}{{ form.radius_km.errors }}</div>
         <div>{{ form.min_magnitude.label_tag }}{{ form.min_magnitude }}{{ form.min_magnitude.errors }}</div>
       </div>
-      <button type="submit">Ruaj zonën</button>
+      <button type="submit">Save zone</button>
     </form>
     {% endlocalize %}
     {% endif %}
@@ -124,7 +124,7 @@
     locate.addEventListener("click", () => {
       navigator.geolocation.getCurrentPosition(
         pos => { pick(pos.coords.latitude, pos.coords.longitude); map.setView([pos.coords.latitude, pos.coords.longitude], 6); },
-        () => alert("Vendndodhja nuk u mor. Kliko në hartë.")
+        () => alert("Couldn't get your location. Click the map instead.")
       );
     });
 

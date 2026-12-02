@@ -1,12 +1,15 @@
-{% load l10n %}{% autoescape off %}{% localize off %}Përshëndetje {{ alert.user.username }},
+{% load l10n %}{% autoescape off %}{% localize off %}QUAKEWATCH EARTHQUAKE ALERT
+Zone: {{ alert.name }} (M{{ alert.min_magnitude }}+ within {{ alert.radius_km }} km)
 
-{% if hits|length == 1 %}1 tërmet i ri u regjistrua{% else %}{{ hits|length }} tërmete të reja u regjistruan{% endif %} brenda {{ alert.radius_km }} km nga "{{ alert.name }}" (M{{ alert.min_magnitude }}+):
-{% for quake, km in hits %}
-- M{{ quake.magnitude }} · {{ quake.place }}
-  {{ quake.time|date:"d/m/Y H:i" }} UTC · {{ km|floatformat:"0u" }} km larg{% if quake.url %}
-  {{ quake.url }}{% endif %}
+{% if count == 1 %}1 new earthquake{% else %}{{ count }} new earthquakes{% endif %} matched your alert:
+{% for item in items %}
+- M{{ item.quake.magnitude }} · {{ item.quake.place }}
+  {{ item.quake.time|date:"M j, Y, H:i" }} UTC · {{ item.km|floatformat:"0u" }} km away{% if item.quake.depth_km is not None %} · depth {{ item.quake.depth_km|floatformat:"0u" }} km{% endif %}{% if item.quake.url %}
+  {{ item.quake.url }}{% endif %}
 {% endfor %}
-Menaxho ose çaktivizo njoftimet: {{ manage_url }}
+View the map: {{ site_url }}/
+Manage or pause your alerts: {{ manage_url }}
 
-QuakeWatch · të dhëna nga USGS
+You're receiving this email because you created the alert zone "{{ alert.name }}" on QuakeWatch.
+Data: USGS Earthquake Hazards Program
 {% endlocalize %}{% endautoescape %}

@@ -3,7 +3,7 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -57,18 +57,49 @@ def find_matches(now=None):
     return matches
 
 
+def magnitude_colors(magnitude):
+    """(background, text) colors for a magnitude badge; same scale as the website map."""
+    if magnitude >= 6:
+        return "#7b0000", "#ffffff"
+    if magnitude >= 5:
+        return "#c0392b", "#ffffff"
+    if magnitude >= 4:
+        return "#e67e22", "#ffffff"
+    return "#f1c40f", "#1c1e21"
+
+
+def build_email(alert, hits, manage_url):
+    """A multipart email: designed HTML, with plain text for clients that don't show HTML."""
+    strongest = max(quake.magnitude for quake, _ in hits)
+    subject = f"QuakeWatch alert: M{strongest:.1f} within {alert.radius_km} km of {alert.name}"
+    items = []
+    for quake, km in hits:
+        bg, fg = magnitude_colors(quake.magnitude)
+        items.append({"quake": quake, "km": km, "bg": bg, "fg": fg})
+    context = {
+        "alert": alert,
+        "items": items,
+        "count": len(items),
+        "strongest": strongest,
+        "top": max(items, key=lambda item: item["quake"].magnitude),
+        "closest_km": min(item["km"] for item in items),
+        "manage_url": manage_url,
+        "site_url": settings.SITE_URL,
+    }
+    message = EmailMultiAlternatives(
+        subject, render_to_string("alerts/email.txt", context), None, [alert.user.email]
+    )
+    message.attach_alternative(render_to_string("alerts/email.html", context), "text/html")
+    return message
+
+
 def send_alerts(now=None):
     """Email every alert with new matches. Returns (emails_sent, emails_failed)."""
     sent = failed = 0
     manage_url = settings.SITE_URL + reverse("alerts:list")
     for alert, hits in find_matches(now):
-        strongest = max(quake.magnitude for quake, _ in hits)
-        subject = f"QuakeWatch: M{strongest:.1f} brenda {alert.radius_km} km nga {alert.name}"
-        body = render_to_string("alerts/email.txt", {
-            "alert": alert, "hits": hits, "manage_url": manage_url,
-        })
         try:
-            send_mail(subject, body, None, [alert.user.email])
+            build_email(alert, hits, manage_url).send()
         except Exception:
             # Not recorded as sent, so the next run tries again.
             logger.exception("Could not send alert %s to user %s", alert.pk, alert.user_id)

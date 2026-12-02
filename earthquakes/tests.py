@@ -52,7 +52,7 @@ class IndexViewTests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["stats"]["total"], 0)
-        self.assertContains(response, "Asnjë tërmet")
+        self.assertContains(response, "No earthquakes yet")
 
     def test_shows_recent_quakes_and_stats(self):
         make_quake("a", magnitude=3.0)
@@ -117,7 +117,7 @@ class IndexViewTests(TestCase):
         with patch("earthquakes.views.MAX_POINTS", 1):
             response = self.client.get(self.url)
         self.assertEqual(response.context["points_shown"], 1)
-        self.assertContains(response, "Harta tregon 1 tërmetet më të fundit nga 2")
+        self.assertContains(response, "The map shows the 1 most recent of 2 earthquakes")
 
     def test_place_name_is_escaped_in_table(self):
         make_quake("x", place="<script>alert(1)</script>")
@@ -139,11 +139,11 @@ class IndexViewTests(TestCase):
         self.assertEqual(response.context["min_mag"], 3.0)
         self.assertEqual(response.context["days"], 7)
         self.assertContains(response, '<option value="3.0" selected>M 3+</option>', html=True)
-        self.assertContains(response, '<option value="7" selected>7 ditë</option>', html=True)
+        self.assertContains(response, '<option value="7" selected>Last 7 days</option>', html=True)
         self.assertEqual(self.client.get(self.url, {"min_mag": "0.1"}).context["min_mag"], 2.5)
 
     def test_dropdown_values_are_not_localized(self):
-        # The Albanian locale writes "2,5", which float() can't read back.
+        # Some locales write "2,5", which float() can't read back.
         response = self.client.get(self.url)
         self.assertContains(response, 'value="2.5"')
         self.assertNotContains(response, 'value="2,5"')
@@ -223,7 +223,7 @@ class ParseFeatureTests(TestCase):
 
     def test_missing_place_gets_default_name(self):
         _, fields = parse_feature(usgs_feature("us3", place=None))
-        self.assertEqual(fields["place"], "Pa emër")
+        self.assertEqual(fields["place"], "Unknown location")
 
 
 class FetchEarthquakesCommandTests(TestCase):
@@ -237,7 +237,7 @@ class FetchEarthquakesCommandTests(TestCase):
         mock_get.return_value = fake_response([usgs_feature("a"), usgs_feature("b")])
         out, _ = self.run_command()
         self.assertEqual(Earthquake.objects.count(), 2)
-        self.assertIn("2 të reja", out)
+        self.assertIn("2 new", out)
         self.assertIn("2.5_week", mock_get.call_args.args[0])
 
     @patch(FETCH_GET)
@@ -255,7 +255,7 @@ class FetchEarthquakesCommandTests(TestCase):
         mock_get.return_value = fake_response([broken, usgs_feature("ok"), usgs_feature("nomag", mag=None)])
         out, err = self.run_command()
         self.assertEqual(list(Earthquake.objects.values_list("usgs_id", flat=True)), ["ok"])
-        self.assertIn("1 pa magnitudë, 1 me gabime", out)
+        self.assertIn("1 without magnitude, 1 malformed", out)
         self.assertIn("broken", err)
 
     @patch(FETCH_GET)
@@ -263,14 +263,14 @@ class FetchEarthquakesCommandTests(TestCase):
         mock_get.return_value = fake_response([usgs_feature("a", mag=3.0), usgs_feature("a", mag=3.3)])
         out, _ = self.run_command()
         self.assertEqual(Earthquake.objects.get(usgs_id="a").magnitude, 3.3)
-        self.assertIn("1 të reja", out)
+        self.assertIn("1 new", out)
 
     @patch(FETCH_GET)
     def test_new_count_ignores_updated_quakes(self, mock_get):
         make_quake("a")
         mock_get.return_value = fake_response([usgs_feature("a"), usgs_feature("b")])
         out, _ = self.run_command()
-        self.assertIn("1 të reja", out)
+        self.assertIn("1 new", out)
 
     @patch(FETCH_GET)
     def test_old_quakes_are_deleted(self, mock_get):
@@ -279,7 +279,7 @@ class FetchEarthquakesCommandTests(TestCase):
         mock_get.return_value = fake_response([])
         out, _ = self.run_command()
         self.assertEqual(list(Earthquake.objects.values_list("usgs_id", flat=True)), ["recent"])
-        self.assertIn("1 të vjetra u fshinë", out)
+        self.assertIn("Deleted 1 older than 35 days", out)
 
     @patch(FETCH_GET)
     def test_keep_days_zero_deletes_nothing(self, mock_get):
