@@ -28,7 +28,9 @@ def make_quake(usgs_id, magnitude=3.0, place="10 km N of Tirana, Albania", hours
     )
 
 
-def usgs_feature(usgs_id, mag=4.2, place="5 km S of Durres, Albania", time_ms=1764300000000):
+def usgs_feature(usgs_id, mag=4.2, place="5 km S of Durres, Albania", time_ms=None, days_ago=1):
+    if time_ms is None:
+        time_ms = int((timezone.now() - timedelta(days=days_ago)).timestamp() * 1000)
     return {
         "id": usgs_id,
         "properties": {"mag": mag, "place": place, "time": time_ms, "url": "https://example.com/" + usgs_id},
@@ -122,6 +124,44 @@ class IndexViewTests(TestCase):
         response = self.client.get(self.url)
         self.assertNotContains(response, "<script>alert(1)</script>")
 
+    def test_chart_shows_zero_for_quiet_days(self):
+        make_quake("recent", hours_ago=1)
+        make_quake("older", hours_ago=24 * 4)
+        chart = self.client.get(self.url, {"days": "7"}).context["chart"]
+        # 7 days back up to today, inclusive.
+        self.assertEqual(len(chart["labels"]), 8)
+        self.assertEqual(sum(chart["values"]), 2)
+        self.assertEqual(chart["values"].count(0), 6)
+        self.assertEqual(chart["labels"], sorted(chart["labels"]))
+
+    def test_unlisted_values_snap_to_a_dropdown_option(self):
+        response = self.client.get(self.url, {"min_mag": "3.7", "days": "14"})
+        self.assertEqual(response.context["min_mag"], 3.0)
+        self.assertEqual(response.context["days"], 7)
+        self.assertContains(response, '<option value="3.0" selected>M 3+</option>', html=True)
+        self.assertContains(response, '<option value="7" selected>7 ditë</option>', html=True)
+        self.assertEqual(self.client.get(self.url, {"min_mag": "0.1"}).context["min_mag"], 2.5)
+
+    def test_dropdown_values_are_not_localized(self):
+        # The Albanian locale writes "2,5", which float() can't read back.
+        response = self.client.get(self.url)
+        self.assertContains(response, 'value="2.5"')
+        self.assertNotContains(response, 'value="2,5"')
+
+    def test_strongest_card_names_the_place(self):
+        make_quake("weak", magnitude=3.0, place="Somewhere small")
+        make_quake("strong", magnitude=6.1, place="Off the coast of Chile")
+        response = self.client.get(self.url)
+        self.assertEqual(response.context["strongest_quake"].usgs_id, "strong")
+        self.assertContains(response, "Off the coast of Chile")
+
+    def test_external_scripts_have_integrity_hashes(self):
+        html = self.client.get(self.url).content.decode()
+        for cdn in ("unpkg.com", "cdn.jsdelivr.net"):
+            for tag in html.split("<")[1:]:
+                if cdn in tag and (tag.startswith("script") or tag.startswith("link")):
+                    self.assertIn('integrity="sha384-', tag)
+
 
 class ParseFeatureTests(TestCase):
     def test_parses_a_normal_feature(self):
@@ -171,6 +211,36 @@ class FetchEarthquakesCommandTests(TestCase):
         self.assertEqual(list(Earthquake.objects.values_list("usgs_id", flat=True)), ["ok"])
         self.assertIn("1 pa magnitudë, 1 me gabime", out)
         self.assertIn("broken", err)
+
+    @patch(FETCH_GET)
+    def test_duplicate_ids_in_feed_are_merged(self, mock_get):
+        mock_get.return_value = fake_response([usgs_feature("a", mag=3.0), usgs_feature("a", mag=3.3)])
+        out, _ = self.run_command()
+        self.assertEqual(Earthquake.objects.get(usgs_id="a").magnitude, 3.3)
+        self.assertIn("1 të reja", out)
+
+    @patch(FETCH_GET)
+    def test_new_count_ignores_updated_quakes(self, mock_get):
+        make_quake("a")
+        mock_get.return_value = fake_response([usgs_feature("a"), usgs_feature("b")])
+        out, _ = self.run_command()
+        self.assertIn("1 të reja", out)
+
+    @patch(FETCH_GET)
+    def test_old_quakes_are_deleted(self, mock_get):
+        make_quake("ancient", hours_ago=24 * 60)
+        make_quake("recent", hours_ago=24 * 10)
+        mock_get.return_value = fake_response([])
+        out, _ = self.run_command()
+        self.assertEqual(list(Earthquake.objects.values_list("usgs_id", flat=True)), ["recent"])
+        self.assertIn("1 të vjetra u fshinë", out)
+
+    @patch(FETCH_GET)
+    def test_keep_days_zero_deletes_nothing(self, mock_get):
+        make_quake("ancient", hours_ago=24 * 60)
+        mock_get.return_value = fake_response([])
+        call_command("fetch_earthquakes", "--keep-days", "0", stdout=StringIO(), stderr=StringIO())
+        self.assertEqual(Earthquake.objects.count(), 1)
 
     @patch(FETCH_GET, side_effect=requests.ConnectionError("no internet"))
     def test_usgs_down_raises_clear_error(self, _mock_get):
