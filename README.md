@@ -1,49 +1,105 @@
 # QuakeWatch
 
+[![Tests](https://github.com/RenatoCaushi/quakewatch/actions/workflows/tests.yml/badge.svg)](https://github.com/RenatoCaushi/quakewatch/actions/workflows/tests.yml)
+
 **Live demo:** https://earthquakewatch.onrender.com
 
-Dashboard tërmetesh në kohë reale me Django. Të dhënat vijnë nga API-ja publike e USGS.
+A real-time earthquake dashboard built with Django. It imports the public USGS earthquake feed, shows it on a map and a chart, offers a JSON API, and emails registered users when a quake hits near a place they care about. The interface is in Albanian.
 
-## Funksionet
-- Marrje automatike e tërmeteve nga USGS (`fetch_earthquakes`)
-- Filtra sipas magnitudës, periudhës dhe vendit
-- Hartë interaktive (Leaflet) me pika sipas magnitudës
-- Grafik me tërmetet për ditë (Chart.js)
-- Panel administrimi në Django Admin
+## Features
+- **Live data:** a management command imports the USGS GeoJSON feed; a scheduled job keeps it current.
+- **Dashboard:** filter by magnitude, period and place; interactive Leaflet map, quakes-per-day chart (Chart.js), latest quakes and summary stats.
+- **Email alerts:** users sign up, draw a zone on a map (center + radius + minimum magnitude) and get an email for every new quake inside it. Each quake is emailed only once per zone, and failed emails are retried on the next run.
+- **JSON API:** read-only, paginated, with the same filters as the website.
+- **Admin:** earthquakes, alerts and sent notifications in the Django admin.
 
-## Teknologjitë
-Python, Django, SQLite/PostgreSQL, Leaflet, Chart.js, USGS GeoJSON API
+## Tech stack
+Python 3.13 · Django 6.1 · Django REST Framework · PostgreSQL (SQLite locally) · Leaflet · Chart.js · GitHub Actions · Render
 
-## Instalimi
+## Run locally
 ```bash
 git clone https://github.com/RenatoCaushi/quakewatch.git
 cd quakewatch
 python -m venv myEnv
-myEnv\Scripts\activate        # Windows
+myEnv\Scripts\activate          # Windows  (macOS/Linux: source myEnv/bin/activate)
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py fetch_earthquakes
 python manage.py runserver
 ```
-Hape http://127.0.0.1:8000/
+Open http://127.0.0.1:8000/. Locally, alert emails are printed to the terminal instead of being sent.
 
-## Përditësimi i të dhënave
-`python manage.py fetch_earthquakes --feed 2.5_week`
+## API
+| Endpoint | Description |
+|---|---|
+| `GET /api/earthquakes/` | Earthquakes, newest first, 100 per page |
+| `GET /api/earthquakes/<usgs_id>/` | A single earthquake |
 
-Komanda fshin gjithashtu tërmetet më të vjetra se 35 ditë (faqja tregon maksimumi 30). Për t'i mbajtur të gjitha: `--keep-days 0`.
+Query parameters: `min_mag` (2.5, 3, 4, 5, 6), `days` (1, 7, 30), `q` (text in the place name), `page`, `page_size` (max 500). Values outside the options snap to the nearest lower one; the response's `filters` field shows what was applied.
 
-## Testet
+```bash
+curl "https://earthquakewatch.onrender.com/api/earthquakes/?min_mag=5&days=7&format=json"
+```
+```json
+{
+  "count": 42,
+  "next": "…?page=2",
+  "previous": null,
+  "results": [
+    {"usgs_id": "us6000uei4", "magnitude": 6.8, "place": "4 km ESE of Nueva Palestina, Mexico",
+     "time": "2026-11-30T13:36:01.024000Z", "latitude": 16.475, "longitude": -93.598,
+     "depth_km": 138.61, "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000uei4"}
+  ],
+  "filters": {"min_mag": 5.0, "days": 7, "q": ""}
+}
+```
+Anonymous clients are limited to 120 requests per minute.
+
+## Importing data
+```bash
+python manage.py fetch_earthquakes --feed 2.5_day
+```
+| Option | Default | Meaning |
+|---|---|---|
+| `--feed` | `2.5_month` | Any [USGS summary feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), e.g. `2.5_week`, `4.5_month`, `all_day` |
+| `--keep-days` | `35` | Delete quakes older than this many days (`0` keeps everything) |
+| `--no-alerts` | – | Import without sending alert emails |
+
+After importing, the command emails every active alert that matches a quake from the last 24 hours.
+
+## Tests
 ```bash
 python manage.py test
 ```
-Testet mbulojnë filtrat, parametrat e gabuar, grafikun ditor dhe komandën `fetch_earthquakes` (me USGS të simuluar, pa internet).
+58 tests cover the dashboard filters, the API, sign-up/login, alert matching (distance, magnitude, time window, duplicates, failed sends), alert permissions, and the USGS import with a mocked feed. GitHub Actions runs them against PostgreSQL on every push and pull request.
 
-## Deploy në Render
-- **Build Command:** `bash build.sh` (instalon paketat, `collectstatic`, `migrate`, merr të dhënat)
-- **Start Command:** `gunicorn config.wsgi`
-- **Python:** versioni merret nga `.python-version` (3.13).
-- **Environment:** `SECRET_KEY` (i detyrueshëm), `DATABASE_URL` (PostgreSQL). `DEBUG` është i fikur automatikisht në Render.
-- **Përditësim automatik:** një Render Cron Job që ekzekuton `python manage.py fetch_earthquakes --feed 2.5_day` çdo 15 minuta.
+## Deployment (Render)
+- **Build command:** `bash build.sh` (installs packages, `collectstatic`, `migrate`, loads data)
+- **Start command:** `gunicorn config.wsgi`
+- **Python:** taken from `.python-version`
+- **Scheduled import:** a job that runs `python manage.py fetch_earthquakes --feed 2.5_day` every 15 minutes. This also sends the alert emails.
 
-## Burimi i të dhënave
-USGS Earthquake Hazards Program
+Environment variables:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `SECRET_KEY` | yes | Django secret key |
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | for alerts | SMTP server (e.g. Gmail with an app password, Brevo, Mailgun). Without `EMAIL_HOST`, emails go to the log. |
+| `DEFAULT_FROM_EMAIL` | for alerts | Sender, e.g. `QuakeWatch <you@example.com>` |
+| `SITE_URL` | on the scheduled job | Base URL for links in emails, e.g. `https://earthquakewatch.onrender.com` |
+| `DEBUG` | no | Off automatically on Render |
+
+The email and `SITE_URL` variables must be set wherever the scheduled import runs, since that is what sends the emails.
+
+## Project structure
+```
+config/        settings and root URLs
+earthquakes/   model, dashboard view, API, USGS import command
+accounts/      sign-up, login, logout
+alerts/        alert zones, matching + email sending, distance math
+templates/     shared base layout and auth pages
+```
+
+## Data source
+[USGS Earthquake Hazards Program](https://earthquake.usgs.gov/)
