@@ -163,6 +163,52 @@ class IndexViewTests(TestCase):
                     self.assertIn('integrity="sha384-', tag)
 
 
+class EarthquakeApiTests(TestCase):
+    list_url = reverse("earthquake-list")
+
+    def test_lists_quakes_newest_first(self):
+        make_quake("old", hours_ago=5)
+        make_quake("new", hours_ago=1)
+        data = self.client.get(self.list_url).json()
+        self.assertEqual(data["count"], 2)
+        self.assertEqual([r["usgs_id"] for r in data["results"]], ["new", "old"])
+        self.assertEqual(
+            set(data["results"][0]),
+            {"usgs_id", "magnitude", "place", "time", "latitude", "longitude", "depth_km", "url"},
+        )
+
+    def test_applies_the_same_filters_as_the_page(self):
+        make_quake("small", magnitude=3.1)
+        make_quake("big", magnitude=5.6, place="Off the coast of Chile")
+        make_quake("old", magnitude=6.0, hours_ago=24 * 10)
+        data = self.client.get(self.list_url, {"min_mag": "5.2", "days": "7", "q": "chile"}).json()
+        self.assertEqual([r["usgs_id"] for r in data["results"]], ["big"])
+        self.assertEqual(data["filters"], {"min_mag": 5.0, "days": 7, "q": "chile"})
+
+    def test_bad_parameters_fall_back_to_defaults(self):
+        response = self.client.get(self.list_url, {"min_mag": "nan", "days": "abc"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["filters"]["min_mag"], 2.5)
+
+    def test_pagination(self):
+        for i in range(3):
+            make_quake(f"q{i}")
+        data = self.client.get(self.list_url, {"page_size": "2"}).json()
+        self.assertEqual(len(data["results"]), 2)
+        self.assertIsNotNone(data["next"])
+
+    def test_detail_by_usgs_id(self):
+        make_quake("us7000abcd", magnitude=4.4)
+        response = self.client.get(reverse("earthquake-detail", args=["us7000abcd"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["magnitude"], 4.4)
+        self.assertEqual(self.client.get(reverse("earthquake-detail", args=["nope"])).status_code, 404)
+
+    def test_api_is_read_only(self):
+        response = self.client.post(self.list_url, {"usgs_id": "x"}, content_type="application/json")
+        self.assertEqual(response.status_code, 405)
+
+
 class ParseFeatureTests(TestCase):
     def test_parses_a_normal_feature(self):
         usgs_id, fields = parse_feature(usgs_feature("us1"))

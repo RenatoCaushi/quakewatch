@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% load l10n %}
+
+{% block title %}Njoftimet e mia · QuakeWatch{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <style>
+    .layout { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 900px) { .layout { grid-template-columns: 2fr 3fr; } }
+    .alert-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #eceef0; }
+    .alert-item:last-child { border-bottom: 0; }
+    .alert-item.off { opacity: .55; }
+    .alert-item .actions { display: flex; gap: 6px; }
+    .alert-item .actions form { margin: 0; }
+    .alert-item .actions button { padding: 5px 9px; font-size: 13px; }
+    .meta { font-size: 13px; color: #555; }
+    #picker { height: 340px; border-radius: 8px; margin-bottom: 12px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    .hint { font-size: 13px; color: #555; margin: 0 0 10px; }
+  </style>
+{% endblock %}
+
+{% block content %}
+<h2>Njoftimet e mia</h2>
+<p class="hint">Do të marrësh një email në <b>{{ user.email }}</b> sa herë që ndodh një tërmet i ri brenda zonës që zgjedh. Kontrolli bëhet automatikisht me çdo përditësim të të dhënave.</p>
+
+<div class="layout">
+  <div class="card">
+    <h3>Zonat ({{ alerts|length }}/{{ max_alerts }})</h3>
+    {% for alert in alerts %}
+    <div class="alert-item {% if not alert.active %}off{% endif %}">
+      <div>
+        <b>{{ alert.name }}</b>{% if not alert.active %} · <i>pauzuar</i>{% endif %}
+        <div class="meta">M{{ alert.min_magnitude }}+ · brenda {{ alert.radius_km }} km</div>
+      </div>
+      <div class="actions">
+        <form method="post" action="{% url 'alerts:toggle' alert.pk %}">{% csrf_token %}
+          <button type="submit" class="secondary">{% if alert.active %}Pauzo{% else %}Aktivizo{% endif %}</button>
+        </form>
+        <form method="post" action="{% url 'alerts:delete' alert.pk %}">{% csrf_token %}
+          <button type="submit" class="danger">Fshi</button>
+        </form>
+      </div>
+    </div>
+    {% empty %}
+    <p class="meta">Ende nuk ke asnjë zonë. Shto të parën →</p>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3>Shto një zonë</h3>
+    {% if alerts|length >= max_alerts %}
+      <p class="meta">Ke arritur maksimumin prej {{ max_alerts }} zonash. Fshi një për të shtuar tjetër.</p>
+    {% else %}
+    <p class="hint">Kliko në hartë për të zgjedhur qendrën, ose <button type="button" class="secondary" id="locate">përdor vendndodhjen time</button></p>
+    <div id="picker" aria-label="Harta për zgjedhjen e zonës"></div>
+    {% localize off %}
+    <form method="post" class="form-stack">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div>{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
+      <div class="row">
+        <div>{{ form.latitude.label_tag }}{{ form.latitude }}{{ form.latitude.errors }}</div>
+        <div>{{ form.longitude.label_tag }}{{ form.longitude }}{{ form.longitude.errors }}</div>
+      </div>
+      <div class="row">
+        <div>{{ form.radius_km.label_tag }}{{ form.radius_km }}{{ form.radius_km.errors }}</div>
+        <div>{{ form.min_magnitude.label_tag }}{{ form.min_magnitude }}{{ form.min_magnitude.errors }}</div>
+      </div>
+      <button type="submit">Ruaj zonën</button>
+    </form>
+    {% endlocalize %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  {{ shapes|json_script:"shapes-data" }}
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const el = document.getElementById("picker");
+    if (!el) return;  // limit reached, no form on the page
+    const lat = document.getElementById("id_latitude");
+    const lon = document.getElementById("id_longitude");
+    const radius = document.getElementById("id_radius_km");
+
+    const map = L.map(el, { worldCopyJump: true }).setView([41.3, 19.8], 5);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    // Existing zones, for reference.
+    JSON.parse(document.getElementById("shapes-data").textContent).forEach(s => {
+      L.circle([s.lat, s.lon], {
+        radius: s.radius_km * 1000, color: s.active ? "#1b2a41" : "#999", weight: 1, fillOpacity: 0.08
+      }).addTo(map).bindTooltip(s.name);
+    });
+
+    let circle = null;
+    function draw() {
+      const la = parseFloat(lat.value), lo = parseFloat(lon.value), r = parseFloat(radius.value);
+      if (!isFinite(la) || !isFinite(lo)) return;
+      const km = isFinite(r) ? r : 300;
+      if (circle) circle.setLatLng([la, lo]).setRadius(km * 1000);
+      else circle = L.circle([la, lo], { radius: km * 1000, color: "#c0392b", weight: 2, fillOpacity: 0.15 }).addTo(map);
+    }
+    function pick(la, lo) {
+      // Leaflet longitudes can run past ±180 after panning around the world.
+      lo = ((lo + 180) % 360 + 360) % 360 - 180;
+      lat.value = la.toFixed(4); lon.value = lo.toFixed(4);
+      draw();
+    }
+
+    map.on("click", e => pick(e.latlng.lat, e.latlng.lng));
+    [lat, lon, radius].forEach(input => input.addEventListener("input", draw));
+
+    const locate = document.getElementById("locate");
+    if (!navigator.geolocation) locate.hidden = true;
+    locate.addEventListener("click", () => {
+      navigator.geolocation.getCurrentPosition(
+        pos => { pick(pos.coords.latitude, pos.coords.longitude); map.setView([pos.coords.latitude, pos.coords.longitude], 6); },
+        () => alert("Vendndodhja nuk u mor. Kliko në hartë.")
+      );
+    });
+
+    draw();  // re-show the circle if the form came back with errors
+    if (circle) map.fitBounds(circle.getBounds());
+  });
+  </script>
+{% endblock %}
