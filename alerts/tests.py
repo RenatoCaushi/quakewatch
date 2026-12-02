@@ -68,9 +68,29 @@ class SendAlertsTests(TestCase):
         self.assertEqual(message.to, ["ana@example.com"])
         self.assertIn("M5.3", message.subject)
         self.assertIn("Near near", message.body)
-        self.assertIn("31 km larg", message.body)
+        self.assertIn("31 km away", message.body)
         self.assertIn("/alerts/", message.body)
         self.assertEqual(AlertNotification.objects.count(), 1)
+
+    def test_email_has_a_designed_html_version(self):
+        make_alert(self.user)
+        make_quake("near", magnitude=5.3)
+        send_alerts()
+        html, mimetype = mail.outbox[0].alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn("Near near", html)
+        self.assertIn(">5.3<", html)         # badge shows the magnitude with a dot
+        self.assertIn("#c0392b", html)       # M5–6 badge color, same as the map
+        self.assertIn("/alerts/", html)
+
+    def test_place_names_are_escaped_in_html(self):
+        make_alert(self.user)
+        quake = make_quake("x")
+        Earthquake.objects.filter(pk=quake.pk).update(place="<img src=x onerror=alert(1)>")
+        send_alerts()
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertNotIn("<img src=x", html)
+        self.assertIn("&lt;img src=x", html)
 
     def test_never_emails_the_same_quake_twice(self):
         make_alert(self.user)
@@ -85,7 +105,7 @@ class SendAlertsTests(TestCase):
         make_quake("b", magnitude=4.5)
         send_alerts()
         self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("2 tërmete të reja", mail.outbox[0].body)
+        self.assertIn("2 new earthquakes", mail.outbox[0].body)
 
     def test_ignores_quakes_that_do_not_match(self):
         make_alert(self.user)
@@ -111,7 +131,7 @@ class SendAlertsTests(TestCase):
     def test_failed_email_is_retried_next_run(self):
         make_alert(self.user)
         make_quake("near")
-        with patch("alerts.services.send_mail", side_effect=OSError("SMTP down")), \
+        with patch("alerts.services.EmailMultiAlternatives.send", side_effect=OSError("SMTP down")), \
              self.assertLogs("alerts.services", level="ERROR"):
             self.assertEqual(send_alerts(), (0, 1))
         self.assertEqual(AlertNotification.objects.count(), 0)
@@ -146,7 +166,7 @@ class FetchCommandSendsAlertsTests(TestCase):
         out = StringIO()
         call_command("fetch_earthquakes", stdout=out, stderr=StringIO())
         self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("1 të dërguara", out.getvalue())
+        self.assertIn("1 sent", out.getvalue())
 
     @patch(FETCH_GET)
     def test_no_alerts_flag(self, mock_get):
@@ -157,7 +177,7 @@ class FetchCommandSendsAlertsTests(TestCase):
 
 class AlertViewTests(TestCase):
     url = reverse("alerts:list")
-    valid = {"name": "Shtëpia", "latitude": "41.33", "longitude": "19.82",
+    valid = {"name": "Home", "latitude": "41.33", "longitude": "19.82",
              "radius_km": "300", "min_magnitude": "4.5"}
 
     def setUp(self):
@@ -173,7 +193,7 @@ class AlertViewTests(TestCase):
         response = self.client.post(self.url, self.valid)
         self.assertRedirects(response, self.url)
         alert = Alert.objects.get()
-        self.assertEqual((alert.user, alert.name, alert.radius_km), (self.user, "Shtëpia", 300))
+        self.assertEqual((alert.user, alert.name, alert.radius_km), (self.user, "Home", 300))
 
     def test_rejects_out_of_range_values(self):
         for field, value in [("latitude", "95"), ("longitude", "-181"),

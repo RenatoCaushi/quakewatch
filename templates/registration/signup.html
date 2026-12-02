@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 
-{% block title %}Regjistrohu · QuakeWatch{% endblock %}
+{% block title %}Sign up · QuakeWatch{% endblock %}
 
 {% block content %}
 <div class="card narrow">
-  <h2>Krijo llogari</h2>
-  <p>Me një llogari mund të marrësh email kur ndodh një tërmet pranë vendeve që të interesojnë.</p>
+  <h2>Create an account</h2>
+  <p>With an account you can get an email whenever an earthquake strikes near the places you care about.</p>
   <form method="post" class="form-stack">
     {% csrf_token %}
     {{ form }}
-    <button type="submit">Regjistrohu</button>
+    <button type="submit">Sign up</button>
   </form>
-  <p>Ke llogari? <a href="{% url 'login' %}">Hyr</a></p>
+  <p>Already have an account? <a href="{% url 'login' %}">Log in</a></p>
 </div>
 {% endblock %}

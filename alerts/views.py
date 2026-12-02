@@ -13,12 +13,12 @@ def alert_list(request):
     form = AlertForm(request.POST or None)
     if request.method == "POST":
         if alerts.count() >= MAX_ALERTS_PER_USER:
-            form.add_error(None, f"Mund të keni maksimumi {MAX_ALERTS_PER_USER} njoftime.")
+            form.add_error(None, f"You can have at most {MAX_ALERTS_PER_USER} alert zones.")
         elif form.is_valid():
             alert = form.save(commit=False)
             alert.user = request.user
             alert.save()
-            messages.success(request, f"Njoftimi “{alert.name}” u ruajt.")
+            messages.success(request, f"Alert zone “{alert.name}” saved.")
             return redirect("alerts:list")
     shapes = [
         {"name": a.name, "lat": a.latitude, "lon": a.longitude, "radius_km": a.radius_km, "active": a.active}
@@ -47,5 +47,5 @@ def alert_toggle(request, pk):
 def alert_delete(request, pk):
     alert = get_object_or_404(Alert, pk=pk, user=request.user)
     alert.delete()
-    messages.success(request, f"Njoftimi “{alert.name}” u fshi.")
+    messages.success(request, f"Alert zone “{alert.name}” deleted.")
     return redirect("alerts:list")

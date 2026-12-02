@@ -4,7 +4,7 @@
 
 **Live demo:** https://earthquakewatch.onrender.com
 
-A real-time earthquake dashboard built with Django. It imports the public USGS earthquake feed, shows it on a map and a chart, offers a JSON API, and emails registered users when a quake hits near a place they care about. The interface is in Albanian.
+A real-time earthquake dashboard built with Django. It imports the public USGS earthquake feed, shows it on a map and a chart, offers a JSON API, and emails registered users when a quake hits near a place they care about.
 
 ## Features
 - **Live data:** a management command imports the USGS GeoJSON feed; a scheduled job keeps it current.

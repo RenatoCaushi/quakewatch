@@ -25,7 +25,7 @@ def parse_feature(feature):
     lon, lat, depth = feature["geometry"]["coordinates"][:3]
     return feature["id"], {
         "magnitude": float(props["mag"]),
-        "place": (props.get("place") or "Pa emër")[:255],
+        "place": (props.get("place") or "Unknown location")[:255],
         "time": datetime.fromtimestamp(props["time"] / 1000, tz=timezone.utc),
         "latitude": float(lat),
         "longitude": float(lon),
@@ -35,25 +35,25 @@ def parse_feature(feature):
 
 
 class Command(BaseCommand):
-    help = "Merr tërmetet e fundit nga USGS dhe i ruan në bazën e të dhënave."
+    help = "Import recent earthquakes from the USGS feed and send alert emails."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--feed",
             default="2.5_month",
-            help="p.sh. 2.5_week, 2.5_month, 4.5_month, all_day",
+            help="USGS feed name, e.g. 2.5_week, 2.5_month, 4.5_month, all_day",
         )
         parser.add_argument(
             "--keep-days",
             type=int,
             default=DEFAULT_KEEP_DAYS,
-            help=f"Fshi tërmetet më të vjetra se kaq ditë (parazgjedhje {DEFAULT_KEEP_DAYS}; 0 = mos fshi).",
+            help=f"Delete quakes older than this many days (default {DEFAULT_KEEP_DAYS}; 0 keeps everything).",
         )
         parser.add_argument(
             "--no-alerts",
             dest="alerts",
             action="store_false",
-            help="Mos dërgo njoftime me email pas importit.",
+            help="Import without sending alert emails.",
         )
 
     def handle(self, *args, **options):
@@ -63,7 +63,7 @@ class Command(BaseCommand):
             response.raise_for_status()
             features = response.json()["features"]
         except (requests.RequestException, ValueError, KeyError) as exc:
-            raise CommandError(f"Nuk u morën të dhënat nga USGS ({url}): {exc}") from exc
+            raise CommandError(f"Could not fetch data from USGS ({url}): {exc}") from exc
 
         skipped = errors = 0
         rows = {}  # keyed by usgs_id, so a duplicate in the feed can't break the upsert
@@ -73,7 +73,7 @@ class Command(BaseCommand):
                 parsed = parse_feature(feature)
             except (KeyError, TypeError, ValueError) as exc:
                 errors += 1
-                self.stderr.write(f"Gabim te {feature.get('id', '?')}: {exc!r}")
+                self.stderr.write(f"Skipped malformed feature {feature.get('id', '?')}: {exc!r}")
                 continue
             if parsed is None:
                 skipped += 1
@@ -103,10 +103,10 @@ class Command(BaseCommand):
 
         created = len(rows) - len(existing)
         self.stdout.write(self.style.SUCCESS(
-            f"U procesuan {len(features)} tërmete: {created} të reja, "
-            f"{skipped} pa magnitudë, {errors} me gabime, {deleted} të vjetra u fshinë."
+            f"Processed {len(features)} earthquakes: {created} new, "
+            f"{skipped} without magnitude, {errors} malformed. Deleted {deleted} older than {options['keep_days']} days."
         ))
 
         if options["alerts"]:
             sent, failed = send_alerts()
-            self.stdout.write(f"Njoftime me email: {sent} të dërguara, {failed} të dështuara.")
+            self.stdout.write(f"Alert emails: {sent} sent, {failed} failed.")
