@@ -73,11 +73,20 @@ python manage.py test
 ```
 58 tests cover the dashboard filters, the API, sign-up/login, alert matching (distance, magnitude, time window, duplicates, failed sends), alert permissions, and the USGS import with a mocked feed. GitHub Actions runs them against PostgreSQL on every push and pull request.
 
-## Deployment (Render)
-- **Build command:** `bash build.sh` (installs packages, `collectstatic`, `migrate`, loads data)
-- **Start command:** `gunicorn config.wsgi`
-- **Python:** taken from `.python-version`
-- **Scheduled import:** `.github/workflows/import.yml` runs `fetch_earthquakes --feed 2.5_day` every 15 minutes on GitHub Actions (free for public repos), which also sends the alert emails. It can be started by hand from the Actions tab.
+## Deployment
+- **Web service (Render):** build command `bash build.sh` (installs packages, `collectstatic`, `migrate`, loads data); start command `gunicorn config.wsgi`; Python version from `.python-version`.
+- **Database:** PostgreSQL on [Neon](https://neon.tech), shared by the web service and the import job.
+- **Scheduled import:** `.github/workflows/import.yml` runs `fetch_earthquakes --feed 2.5_day` on GitHub Actions (free for public repos), which also sends the alert emails.
+
+### 15-minute trigger
+GitHub's built-in `schedule` is best-effort and can fire only a few times a day, so an external scheduler starts the workflow through the GitHub API. The built-in schedule stays as a backup; overlapping runs queue up, and alerts are never emailed twice.
+
+1. Create a fine-grained token at GitHub → Settings → Developer settings → Fine-grained tokens: repository access **only quakewatch**, permission **Actions: Read and write**. Note its expiry date; the trigger stops when it expires.
+2. On [cron-job.org](https://cron-job.org), create a job running every 15 minutes:
+   - **URL:** `https://api.github.com/repos/RenatoCaushi/quakewatch/actions/workflows/import.yml/dispatches`
+   - **Method:** `POST`, **body:** `{"ref":"main"}`
+   - **Headers:** `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`
+3. Use the job's test run: GitHub answers `204 No Content`, and a new run appears on the Actions tab.
 
 Environment variables:
 

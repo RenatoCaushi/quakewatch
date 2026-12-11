@@ -1,11 +1,12 @@
 name: Import earthquakes
 
-# Every 15 minutes: pull the latest USGS quakes into the production database
-# and email any matching alerts. GitHub may start scheduled runs a few minutes late.
+# Pull the latest USGS quakes into the production database and email any matching alerts.
+# The main trigger is cron-job.org calling the workflow_dispatch API every 15 minutes
+# (see README → "15-minute trigger"); GitHub's own schedule is unreliable and only a backup.
 on:
+  workflow_dispatch: # cron-job.org, or the "Run workflow" button on the Actions tab
   schedule:
     - cron: "*/15 * * * *"
-  workflow_dispatch: # "Run workflow" button on the Actions tab, for testing
 
 # Never run two imports at the same time.
 concurrency:
